@@ -1,5 +1,5 @@
 import type { Route } from "./+types/api.analyze";
-import { analyzeFoodPackage, isVisionConfigured } from "~/lib/vision.server";
+import { analyzeFoodPackage, isVisionConfigured, type CheckMode } from "~/lib/vision.server";
 
 export async function action({ request }: Route.ActionArgs) {
   if (request.method !== "POST") {
@@ -9,6 +9,7 @@ export async function action({ request }: Route.ActionArgs) {
   try {
     const formData = await request.formData();
     const imageData = formData.get("image") as string;
+    const mode = (formData.get("mode") as CheckMode) || 'vegetarian';
 
     if (!imageData) {
       return Response.json(
@@ -26,8 +27,8 @@ export async function action({ request }: Route.ActionArgs) {
       });
     }
 
-    // Analyze the food package
-    const result = await analyzeFoodPackage(imageData);
+    // Analyze the food package with the specified mode
+    const result = await analyzeFoodPackage(imageData, mode);
 
     return Response.json(result);
   } catch (error) {

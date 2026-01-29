@@ -4,6 +4,9 @@
   --color-leaf: #4a7c59;
   --color-leaf-light: #7eb07a;
   --color-leaf-dark: #2d5a3d;
+  --color-kosher: #1e3a5f;
+  --color-kosher-light: #3b5998;
+  --color-kosher-dark: #152942;
   --color-cream: #faf8f3;
   --color-cream-dark: #f0ebe0;
   --color-soil: #3d3327;
@@ -661,4 +664,75 @@ body::before {
   .app-container {
     padding-bottom: calc(var(--space-lg) + env(safe-area-inset-bottom));
   }
+}
+
+/* Mode Toggle */
+.mode-toggle-container {
+  position: absolute;
+  top: var(--space-lg);
+  right: var(--space-lg);
+  z-index: 10;
+}
+
+.mode-toggle {
+  display: flex;
+  align-items: center;
+  background: white;
+  border: 2px solid var(--color-cream-dark);
+  border-radius: var(--radius-full);
+  padding: 4px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+}
+
+.mode-toggle:hover {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+}
+
+.mode-toggle.vegetarian {
+  border-color: var(--color-leaf-light);
+}
+
+.mode-toggle.kosher {
+  border-color: var(--color-kosher-light);
+}
+
+.mode-option {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-soil-light);
+  transition: all 0.3s ease;
+}
+
+.mode-option.active {
+  color: white;
+}
+
+.mode-toggle.vegetarian .mode-option.active {
+  background: var(--color-leaf);
+}
+
+.mode-toggle.kosher .mode-option.active {
+  background: var(--color-kosher);
+}
+
+/* Kosher mode colors */
+.logo-wrapper.kosher {
+  background: linear-gradient(135deg, var(--color-kosher), var(--color-kosher-dark));
+  box-shadow: 0 8px 32px rgba(30, 58, 95, 0.25);
+}
+
+.capture-button.primary.kosher {
+  background: linear-gradient(135deg, var(--color-kosher), var(--color-kosher-dark));
+  box-shadow: 0 8px 32px rgba(30, 58, 95, 0.3);
+}
+
+.capture-button.primary.kosher:hover {
+  box-shadow: 0 12px 40px rgba(30, 58, 95, 0.4);
 }

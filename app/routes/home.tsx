@@ -1,23 +1,26 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { Leaf, Camera, Upload, X, Check, AlertTriangle, Loader2, RotateCcw, ImageIcon, HelpCircle, Info } from 'lucide-react';
+import { Leaf, Camera, Upload, X, Check, AlertTriangle, Loader2, ImageIcon, HelpCircle, Info, Star } from 'lucide-react';
 
 export function meta() {
   return [
-    { title: "VeggieCheck - Is It Vegetarian?" },
-    { name: "description", content: "Snap a photo of any food package to instantly check if it's vegetarian" },
+    { title: "VeggieCheck - Food Scanner" },
+    { name: "description", content: "Snap a photo of any food package to check if it's vegetarian or kosher" },
   ];
 }
 
 type AppState = 'idle' | 'capturing' | 'analyzing' | 'result';
+type CheckMode = 'vegetarian' | 'kosher';
 
 interface AnalysisResult {
   success: boolean;
   isFood: boolean;
   productName?: string;
   isVegetarian?: boolean;
+  isKosher?: boolean;
   confidence: 'high' | 'medium' | 'low';
   reasoning?: string;
   nonVegIngredients?: string[];
+  nonKosherIngredients?: string[];
   warnings?: string[];
   error?: string;
   needsConfig?: boolean;
@@ -25,6 +28,7 @@ interface AnalysisResult {
 
 export default function Home() {
   const [state, setState] = useState<AppState>('idle');
+  const [mode, setMode] = useState<CheckMode>('vegetarian');
   const [imageData, setImageData] = useState<string | null>(null);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +80,7 @@ export default function Home() {
 
   // Analyze image with AI
   const analyzeImage = useCallback(async (dataUrl: string) => {
+    console.log('analyzeImage called, mode:', mode);
     setImageData(dataUrl);
     setState('analyzing');
     setError(null);
@@ -83,13 +88,17 @@ export default function Home() {
     try {
       const formData = new FormData();
       formData.append('image', dataUrl);
+      formData.append('mode', mode);
       
+      console.log('Sending to /api/analyze...');
       const response = await fetch('/api/analyze', {
         method: 'POST',
         body: formData,
       });
       
+      console.log('Response status:', response.status);
       const data: AnalysisResult = await response.json();
+      console.log('Response data:', data);
       
       if (data.needsConfig) {
         setError('AI Vision not configured. Please add your OpenAI API key.');
@@ -104,7 +113,7 @@ export default function Home() {
       setError('Failed to analyze image. Please try again.');
       setState('idle');
     }
-  }, []);
+  }, [mode]);
 
   // Capture photo from camera and analyze
   const captureAndAnalyze = useCallback(() => {
@@ -128,8 +137,14 @@ export default function Home() {
 
   // Handle file upload
   const handleFileUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    console.log('File upload triggered', e.target.files);
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file) {
+      console.log('No file selected');
+      return;
+    }
+    
+    console.log('File selected:', file.name, file.type, file.size);
     
     if (!file.type.startsWith('image/')) {
       setError('Please select an image file');
@@ -138,10 +153,12 @@ export default function Home() {
     
     const reader = new FileReader();
     reader.onload = (event) => {
+      console.log('File read complete');
       const dataUrl = event.target?.result as string;
       analyzeImage(dataUrl);
     };
     reader.onerror = () => {
+      console.error('File read error');
       setError('Failed to read image file');
     };
     reader.readAsDataURL(file);
@@ -170,31 +187,52 @@ export default function Home() {
     setState('idle');
   }, [stopCamera]);
 
+  // Toggle mode
+  const toggleMode = useCallback(() => {
+    setMode(prev => prev === 'vegetarian' ? 'kosher' : 'vegetarian');
+  }, []);
+
   return (
     <div className="app-container">
       {/* Hidden elements */}
       <canvas ref={canvasRef} style={{ display: 'none' }} />
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        onChange={handleFileUpload}
-        style={{ display: 'none' }}
-        aria-label="Upload image"
-      />
+
+      {/* Mode Toggle - Always visible except during camera capture */}
+      {state !== 'capturing' && (
+        <div className="mode-toggle-container">
+          <button 
+            className={`mode-toggle ${mode}`}
+            onClick={toggleMode}
+            aria-label={`Switch to ${mode === 'vegetarian' ? 'kosher' : 'vegetarian'} mode`}
+          >
+            <span className={`mode-option ${mode === 'vegetarian' ? 'active' : ''}`}>
+              <Leaf size={14} />
+              Veggie
+            </span>
+            <span className={`mode-option ${mode === 'kosher' ? 'active' : ''}`}>
+              <Star size={14} />
+              Kosher
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* Header - shown in idle and result states */}
       {(state === 'idle' || state === 'result') && (
         <header className="header">
-          <div className="logo-wrapper">
-            <Leaf strokeWidth={2.5} />
+          <div className={`logo-wrapper ${mode}`}>
+            {mode === 'vegetarian' ? <Leaf strokeWidth={2.5} /> : <Star strokeWidth={2.5} />}
           </div>
           <h1 className="app-title">
-            Veggie<span>Check</span>
+            {mode === 'vegetarian' ? (
+              <>Veggie<span>Check</span></>
+            ) : (
+              <>Kosher<span>Check</span></>
+            )}
           </h1>
           <p className="app-subtitle">
             {state === 'idle' 
-              ? 'Snap a photo of any food package' 
+              ? `Snap a photo to check if it's ${mode}` 
               : 'Scan complete'}
           </p>
         </header>
@@ -206,7 +244,7 @@ export default function Home() {
         {state === 'idle' && (
           <div className="capture-options">
             {isCameraSupported && (
-              <button className="capture-button primary" onClick={startCamera}>
+              <button className={`capture-button primary ${mode}`} onClick={startCamera}>
                 <div className="capture-icon">
                   <Camera size={32} />
                 </div>
@@ -215,16 +253,31 @@ export default function Home() {
               </button>
             )}
             
-            <button 
-              className="capture-button secondary" 
-              onClick={triggerFileUpload}
-            >
+            <label className="capture-button secondary">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleFileUpload}
+                style={{
+                  position: 'absolute',
+                  width: '1px',
+                  height: '1px',
+                  padding: 0,
+                  margin: '-1px',
+                  overflow: 'hidden',
+                  clip: 'rect(0, 0, 0, 0)',
+                  whiteSpace: 'nowrap',
+                  border: 0,
+                }}
+                aria-label="Upload image"
+              />
               <div className="capture-icon">
                 <Upload size={32} />
               </div>
               <span className="capture-label">Upload Image</span>
               <span className="capture-hint">From your gallery</span>
-            </button>
+            </label>
             
             {error && (
               <div className="error-message">
@@ -285,7 +338,7 @@ export default function Home() {
             )}
             <div className="analyzing-status">
               <Loader2 size={24} className="spin" />
-              <span>Analyzing food package...</span>
+              <span>Checking if {mode}...</span>
             </div>
           </div>
         )}
@@ -299,7 +352,7 @@ export default function Home() {
               </div>
             )}
             
-            <ResultCard result={result} />
+            <ResultCard result={result} mode={mode} />
             
             <button className="scan-again-btn" onClick={reset}>
               <Camera size={20} />
@@ -312,33 +365,45 @@ export default function Home() {
       {/* Footer */}
       {state === 'idle' && (
         <footer className="footer">
-          <p>Made with 🥬 for plant-based folks everywhere</p>
+          <p>
+            {mode === 'vegetarian' 
+              ? 'Made with 🥬 for plant-based folks everywhere'
+              : 'Made with ✡️ for kosher observers everywhere'}
+          </p>
         </footer>
       )}
     </div>
   );
 }
 
-function ResultCard({ result }: { result: AnalysisResult }) {
-  // Determine result type
+function ResultCard({ result, mode }: { result: AnalysisResult; mode: CheckMode }) {
+  // Determine result type based on mode
   const getResultType = () => {
     if (!result.isFood) return 'not-food';
-    if (result.isVegetarian === null || result.isVegetarian === undefined) return 'uncertain';
-    if (!result.isVegetarian) return 'not-vegetarian';
-    if (result.warnings && result.warnings.length > 0) return 'uncertain';
-    return 'vegetarian';
+    
+    if (mode === 'vegetarian') {
+      if (result.isVegetarian === null || result.isVegetarian === undefined) return 'uncertain';
+      if (!result.isVegetarian) return 'not-compliant';
+      if (result.warnings && result.warnings.length > 0) return 'uncertain';
+      return 'compliant';
+    } else {
+      if (result.isKosher === null || result.isKosher === undefined) return 'uncertain';
+      if (!result.isKosher) return 'not-compliant';
+      if (result.warnings && result.warnings.length > 0) return 'uncertain';
+      return 'compliant';
+    }
   };
 
   const resultType = getResultType();
 
   const getTitle = () => {
     switch (resultType) {
-      case 'vegetarian':
-        return "It's Vegetarian! ✓";
+      case 'compliant':
+        return mode === 'vegetarian' ? "It's Vegetarian! ✓" : "It's Kosher! ✓";
       case 'uncertain':
-        return 'Likely Vegetarian';
-      case 'not-vegetarian':
-        return 'Not Vegetarian';
+        return mode === 'vegetarian' ? 'Likely Vegetarian' : 'Possibly Kosher';
+      case 'not-compliant':
+        return mode === 'vegetarian' ? 'Not Vegetarian' : 'Not Kosher';
       case 'not-food':
         return 'Not a Food Product';
     }
@@ -349,12 +414,16 @@ function ResultCard({ result }: { result: AnalysisResult }) {
       return result.productName;
     }
     switch (resultType) {
-      case 'vegetarian':
-        return 'No animal products detected';
+      case 'compliant':
+        return mode === 'vegetarian' 
+          ? 'No animal products detected' 
+          : 'Appears to meet kosher standards';
       case 'uncertain':
         return 'Some ingredients need verification';
-      case 'not-vegetarian':
-        return 'Contains animal-derived ingredients';
+      case 'not-compliant':
+        return mode === 'vegetarian'
+          ? 'Contains animal-derived ingredients'
+          : 'Contains non-kosher ingredients';
       case 'not-food':
         return 'Please scan a food package';
     }
@@ -362,20 +431,24 @@ function ResultCard({ result }: { result: AnalysisResult }) {
 
   const getIcon = () => {
     switch (resultType) {
-      case 'vegetarian':
+      case 'compliant':
         return <Check size={28} strokeWidth={3} />;
       case 'uncertain':
         return <AlertTriangle size={28} strokeWidth={2.5} />;
-      case 'not-vegetarian':
+      case 'not-compliant':
         return <X size={28} strokeWidth={3} />;
       case 'not-food':
         return <HelpCircle size={28} strokeWidth={2.5} />;
     }
   };
 
+  const problematicIngredients = mode === 'vegetarian' 
+    ? result.nonVegIngredients 
+    : result.nonKosherIngredients;
+
   return (
     <article className="result-card" role="status" aria-live="polite">
-      <header className={`result-header ${resultType}`}>
+      <header className={`result-header ${resultType === 'compliant' ? 'vegetarian' : resultType === 'not-compliant' ? 'not-vegetarian' : resultType}`}>
         <div className="result-icon" aria-hidden="true">
           {getIcon()}
         </div>
@@ -386,12 +459,14 @@ function ResultCard({ result }: { result: AnalysisResult }) {
       </header>
 
       <div className="result-details">
-        {/* Non-vegetarian ingredients */}
-        {result.nonVegIngredients && result.nonVegIngredients.length > 0 && (
+        {/* Non-compliant ingredients */}
+        {problematicIngredients && problematicIngredients.length > 0 && (
           <div className="detail-section">
-            <h4 className="detail-label">Non-Vegetarian Ingredients</h4>
+            <h4 className="detail-label">
+              {mode === 'vegetarian' ? 'Non-Vegetarian Ingredients' : 'Non-Kosher Ingredients'}
+            </h4>
             <div className="ingredient-tags">
-              {result.nonVegIngredients.map((item, idx) => (
+              {problematicIngredients.map((item, idx) => (
                 <span key={idx} className="ingredient-tag danger">
                   {item}
                 </span>

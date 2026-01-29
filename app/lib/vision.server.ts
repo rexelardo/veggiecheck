@@ -15,19 +15,23 @@ function getOpenAIClient(): OpenAI | null {
   return openaiClient;
 }
 
+export type CheckMode = 'vegetarian' | 'kosher';
+
 export interface FoodAnalysisResult {
   success: boolean;
   isFood: boolean;
   productName?: string;
   isVegetarian?: boolean;
+  isKosher?: boolean;
   confidence: 'high' | 'medium' | 'low';
   reasoning?: string;
   nonVegIngredients?: string[];
+  nonKosherIngredients?: string[];
   warnings?: string[];
   error?: string;
 }
 
-const ANALYSIS_PROMPT = `You are a food product analyzer. Analyze this image of a food package/product.
+const VEGETARIAN_PROMPT = `You are a food product analyzer. Analyze this image of a food package/product.
 
 IMPORTANT RULES:
 1. First, determine if this is actually a food product image
@@ -55,7 +59,50 @@ Respond in this exact JSON format:
 If not a food product, set isFood to false and explain in reasoning.
 If you can't determine vegetarian status with certainty, set confidence to "low" and explain.`;
 
-export async function analyzeFoodPackage(imageBase64: string): Promise<FoodAnalysisResult> {
+const KOSHER_PROMPT = `You are a food product analyzer specializing in kosher dietary laws. Analyze this image of a food package/product.
+
+IMPORTANT RULES:
+1. First, determine if this is actually a food product image
+2. If it IS a food product, identify the product and determine if it appears KOSHER
+3. Look for kosher certification symbols (OU, OK, Kof-K, Star-K, CRC, etc.)
+4. Be thorough - analyze ingredients for kosher compliance
+
+KOSHER RULES TO CHECK:
+- No pork or pork derivatives (bacon, ham, lard, gelatin from pigs)
+- No shellfish (shrimp, crab, lobster, clams, oysters, etc.)
+- No insects or insect-derived ingredients (carmine, cochineal, shellac)
+- Fish must have fins and scales (no catfish, shark, eel, etc.)
+- No mixing of meat and dairy in the same product
+- Look for kosher certification symbols on packaging
+
+NON-KOSHER ingredients to watch for:
+- Pork products: bacon, ham, lard, pork gelatin, pancetta, prosciutto
+- Shellfish: shrimp, crab, lobster, clam, oyster, mussel, scallop
+- Non-kosher additives: carmine (E120), cochineal, shellac, civet
+- Non-kosher fish: catfish, shark, swordfish, eel, monkfish
+- Meat + dairy combinations in same product
+
+POSITIVE INDICATORS:
+- Kosher certification symbols (OU, OK, Kof-K, Star-K, cRc, etc.)
+- "Pareve" or "Parve" label (neither meat nor dairy)
+- "Kosher" written on package
+
+Respond in this exact JSON format:
+{
+  "isFood": true/false,
+  "productName": "Name of the product (or null if not food)",
+  "isKosher": true/false/null,
+  "confidence": "high"/"medium"/"low",
+  "reasoning": "Brief explanation including any kosher symbols found",
+  "nonKosherIngredients": ["list", "of", "non-kosher", "ingredients", "found"] or [],
+  "warnings": ["any", "uncertain", "ingredients", "or", "notes"] or []
+}
+
+If not a food product, set isFood to false and explain in reasoning.
+If no kosher certification is visible, note this in warnings and set confidence appropriately.
+If you can't determine kosher status with certainty, set confidence to "low" and explain.`;
+
+export async function analyzeFoodPackage(imageBase64: string, mode: CheckMode = 'vegetarian'): Promise<FoodAnalysisResult> {
   const openai = getOpenAIClient();
   
   if (!openai) {
@@ -71,6 +118,8 @@ export async function analyzeFoodPackage(imageBase64: string): Promise<FoodAnaly
     // Remove data URL prefix if present
     const base64Data = imageBase64.replace(/^data:image\/\w+;base64,/, '');
     
+    const prompt = mode === 'kosher' ? KOSHER_PROMPT : VEGETARIAN_PROMPT;
+    
     const response = await openai.chat.completions.create({
       model: 'gpt-4o',
       messages: [
@@ -79,7 +128,7 @@ export async function analyzeFoodPackage(imageBase64: string): Promise<FoodAnaly
           content: [
             {
               type: 'text',
-              text: ANALYSIS_PROMPT,
+              text: prompt,
             },
             {
               type: 'image_url',
@@ -122,9 +171,11 @@ export async function analyzeFoodPackage(imageBase64: string): Promise<FoodAnaly
       isFood: parsed.isFood ?? false,
       productName: parsed.productName,
       isVegetarian: parsed.isVegetarian,
+      isKosher: parsed.isKosher,
       confidence: parsed.confidence ?? 'low',
       reasoning: parsed.reasoning,
       nonVegIngredients: parsed.nonVegIngredients ?? [],
+      nonKosherIngredients: parsed.nonKosherIngredients ?? [],
       warnings: parsed.warnings ?? [],
     };
   } catch (error) {
